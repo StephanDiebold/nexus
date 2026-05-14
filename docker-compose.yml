@@ -1,0 +1,53 @@
+version: '3.9'
+
+services:
+
+  # ── MariaDB Datenbank ──────────────────────────────────────
+  nexus-db:
+    image: mariadb:11
+    container_name: nexus-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:-nexus}
+      MYSQL_USER: ${DB_USER:-nexus}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - nexus_db_data:/var/lib/mysql
+      - ./modules/academy/database/schema.sql:/docker-entrypoint-initdb.d/01_academy_schema.sql
+      - ./modules/academy/database/seed_data.sql:/docker-entrypoint-initdb.d/02_academy_seed.sql
+    ports:
+      - "3306:3306"
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── phpMyAdmin (Datenbank-Verwaltung) ─────────────────────
+  nexus-adminer:
+    image: phpmyadmin:latest
+    container_name: nexus-adminer
+    restart: unless-stopped
+    environment:
+      PMA_HOST: nexus-db
+      PMA_PORT: 3306
+      PMA_USER: ${DB_USER:-nexus}
+      PMA_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "8080:80"
+    depends_on:
+      nexus-db:
+        condition: service_healthy
+    networks:
+      - nexus-network
+
+volumes:
+  nexus_db_data:
+    driver: local
+
+networks:
+  nexus-network:
+    driver: bridge
